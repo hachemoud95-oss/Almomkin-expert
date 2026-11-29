@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Météo Expert IA — Santé, Vulnérabilités & Multilingue</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Polices Google Fonts (Inter + Cairo pour l'arabe) -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --base-font-size: 16px;
+      --sky-top: #1e6fb8;
+      --sky-mid: #56a8e8;
+      --sky-bottom: #cbe7fb;
+      --glass-bg: rgba(255, 255, 255, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.95);
+      --text-main: #0f172a;
+      --text-muted: #334155;
+    }
+
+    body.high-contrast {
+      --sky-top: #072f54;
+      --sky-mid: #0c4a6e;
+      --sky-bottom: #e0f2fe;
+      --glass-bg: #ffffff;
+      --glass-border: #0f172a;
+      --text-main: #000000;
+      --text-muted: #1e293b;
+    }
+
+    html {
+      font-size: var(--base-font-size);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', 'Cairo', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-bottom) 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+      transition: background 0.4s ease, color 0.3s ease;
+    }
+
+    /* Arrière-plan de nuages animés */
+    .sky-clouds-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .sun-glow {
+      position: absolute;
+      top: -60px;
+      right: 8%;
+      width: 260px;
+      height: 260px;
+      background: radial-gradient(circle, rgba(255, 250, 210, 0.75) 0%, rgba(255, 255, 255, 0) 70%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .cloud {
+      position: absolute;
+      opacity: 0.78;
+      filter: drop-shadow(0 12px 18px rgba(14, 116, 144, 0.14));
+      animation: driftClouds linear infinite;
+      will-change: transform;
+    }
+
+    .cloud-1 { top: 6%; width: 280px; animation-duration: 68s; animation-delay: -10s; }
+    .cloud-2 { top: 20%; width: 380px; animation-duration: 92s; animation-delay: -35s; opacity: 0.65; }
+    .cloud-3 { top: 42%; width: 240px; animation-duration: 58s; animation-delay: -22s; opacity: 0.55; }
+    .cloud-4 { top: 66%; width: 420px; animation-duration: 105s; animation-delay: -50s; opacity: 0.7; }
+
+    @keyframes driftClouds {
+      0% { transform: translateX(-450px); }
+      100% { transform: translateX(calc(100vw + 450px)); }
+    }
+
+    .app-wrapper {
+      position: relative;
+      z-index: 10;
+    }
+
+    .sky-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid var(--glass-border);
+      border-radius: 1.15rem;
+      box-shadow: 0 10px 30px rgba(3, 105, 161, 0.14);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .ticker-wrap {
+      width: 100%;
+      overflow: hidden;
+      background: rgba(12, 74, 110, 0.94);
+      border-bottom: 2px solid rgba(255, 255, 255, 0.35);
+      padding: 0.65rem 0;
+    }
+
+    .ticker {
+      display: inline-block;
+      white-space: nowrap;
+      padding-inline-start: 100%;
+      animation: marquee 34s linear infinite;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #fef08a;
+    }
+
+    [dir="rtl"] .ticker {
+      animation: marquee-rtl 34s linear infinite;
+    }
+
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    @keyframes marquee-rtl {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(100%); }
+    }
+
+    #map {
+      height: 300px;
+      width: 100%;
+      border-radius: 0.85rem;
+      border: 2px solid rgba(2, 132, 199, 0.35);
+    }
+
+    .btn-sky {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      font-weight: 700;
+      border-radius: 0.65rem;
+      padding: 0.55rem 1rem;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+
+    .btn-sky:hover {
+      background: linear-gradient(135deg, #0369a1, #075985);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--text-main);
+      font-weight: 600;
+      border-radius: 0.65rem;
+      padding: 0.5rem 0.85rem;
+      border: 2px solid #bae6fd;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-outline:hover, .btn-outline.active {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+
+    .input-sky {
+      background: #ffffff;
+      color: var(--text-main);
+      border: 2px solid #bae6fd;
+      border-radius: 0.65rem;
+      padding: 0.5rem 0.75rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    #toastBox {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      z-index: 9999;
+      max-width: 90vw;
+    }
+  </style>
+</head>
+<body class="transition-colors duration-300">
+
+  <!-- Arrière-plan Ciel & Nuages -->
+  <div class="sky-clouds-container" aria-hidden="true">
+    <div class="sun-glow"></div>
+    <div class="cloud cloud-1">☁️</div>
+    <div class="cloud cloud-2">⛅</div>
+    <div class="cloud cloud-3">☁️</div>
+    <div class="cloud cloud-4">🌧️</div>
+  </div>
+
+  <div class="app-wrapper">
+    <!-- Ticker -->
+    <div class="ticker-wrap">
+      <div class="ticker" id="tickerText">SYNCHRONISATION AUTOMATIQUE DU LIEU ET DES BULLETINS EXPERTS...</div>
+    </div>
+
+    <!-- En-tête -->
+    <header class="max-w-7xl mx-auto px-4 pt-4">
+      <div class="sky-card p-4 flex flex-col lg:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-3">
+          <div class="bg-sky-600 text-white p-2.5 rounded-xl shadow-md text-xl">
+            🌤️
+          </div>
+          <div>
+            <h1 class="text-xl md:text-2xl font-extrabold text-sky-950" data-i18n="appTitle">MÉTÉO EXPERT IA & SANTÉ</h1>
+            <p class="text-xs md:text-sm font-medium text-slate-600" data-i18n="appSubtitle">Bulletin intelligent, Vêtements & Risques Vulnérables</p>
+          </div>
+        </div>
+
+        <!-- Langue & Contraste -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-outline text-xs font-bold" onclick="toggleHighContrast()" data-i18n="contrastBtn">👁️ Contraste</button>
+          <div class="flex items-center gap-1 bg-sky-50 p-1.5 rounded-xl border border-sky-200">
+            <button type="button" class="btn-outline text-xs py-1 px-2.5 font-bold active" onclick="setLanguage('fr')" id="lang-fr">FR</button>
+            <button type="button" class="btn-outline text-xs py-1 px-2.5 font-bold" onclick="setLanguage('en')" id="lang-en">EN</button>
+            <button type="button" class="btn-outline text-xs py-1 px-2.5 font-bold" onclick="setLanguage('ar')" id="lang-ar">العربية</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Grille principale -->
+    <main class="max-w-7xl mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Colonne Gauche : Carte & Localisation -->
+      <div class="lg:col-span-6 flex flex-col gap-4">
+        <div class="sky-card p-4">
+          <div class="flex justify-between items-center mb-3">
+            <h2 class="text-base font-extrabold text-sky-900" data-i18n="mapTitle">🗺️ Synchronisation Automatique du Lieu</h2>
+            <button type="button" class="btn-sky text-xs" onclick="useMyGPS()">📍 <span data-i18n="btnGPS">Actualiser GPS</span></button>
+          </div>
+          <div id="map"></div>
+          <div class="mt-3 flex gap-2">
+            <input type="text" id="cityInput" value="Détection en cours..." class="input-sky flex-1 text-sm" readonly />
+            <button type="button" class="btn-sky text-xs" onclick="fetchWeatherData()">🔄 <span data-i18n="btnUpdate">Recharger</span></button>
+          </div>
+        </div>
+
+        <!-- Bulletin Météo Standard -->
+        <div class="sky-card p-4">
+          <h2 class="text-base font-extrabold text-sky-900 mb-3" data-i18n="bulletinTitle">🌤️ Météo Actuelle</h2>
+          <div class="grid grid-cols-3 gap-2 text-center mb-3">
+            <div class="bg-white/80 p-2.5 rounded-xl border border-sky-200">
+              <div class="text-xs text-slate-500 font-bold" data-i18n="lblTemp">Température</div>
+              <div id="kpiTemp" class="text-xl font-extrabold text-sky-900">-- °C</div>
+            </div>
+            <div class="bg-white/80 p-2.5 rounded-xl border border-sky-200">
+              <div class="text-xs text-slate-500 font-bold" data-i18n="lblPrecip">Pluie</div>
+              <div id="kpiPrecip" class="text-xl font-extrabold text-blue-700">-- mm</div>
+            </div>
+            <div class="bg-white/80 p-2.5 rounded-xl border border-sky-200">
+              <div class="text-xs text-slate-500 font-bold" data-i18n="lblWind">Vent</div>
+              <div id="kpiWind" class="text-xl font-extrabold text-teal-800">-- km/h</div>
+            </div>
+          </div>
+          <div id="autoBulletinText" class="bg-sky-50 border-s-4 border-sky-600 p-3 rounded-lg text-sm font-medium text-slate-800">
+            En attente des données géolocalisées...
+          </div>
+        </div>
+      </div>
+
+      <!-- Colonne Droite : Conseils Santé, Vêtements & Risques Ciblés -->
+      <div class="lg:col-span-6 flex flex-col gap-4">
+        
+        <!-- Conseil Vêtements & Santé -->
+        <div class="sky-card p-4">
+          <h2 class="text-base font-extrabold text-sky-900 mb-3" data-i18n="clothingHealthTitle">👕 Vêtements & Conseils Santé</h2>
+          <div id="clothingAdvice" class="bg-white/80 border border-sky-200 p-3 rounded-xl text-sm font-medium text-slate-800 mb-3">
+            Analyse vestimentaire en cours...
+          </div>
+          <div id="healthAdvice" class="bg-amber-50 border border-amber-200 p-3 rounded-xl text-sm font-medium text-amber-900">
+            Conseils de santé préventifs en attente...
+          </div>
+        </div>
+
+        <!-- Vulnérabilités & Alertes Ciblées -->
+        <div class="sky-card p-4">
+          <h2 class="text-base font-extrabold text-sky-900 mb-3" data-i18n="vulnerabilityTitle">⚠️ Alertes & Populations Vulnérables</h2>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="bg-white/80 p-3 rounded-xl border border-sky-200">
+              <div class="font-bold text-sky-900 text-xs mb-1" data-i18n="seniorTitle">👴 Seniors & Cardiaques</div>
+              <div id="alertSenior" class="text-xs text-slate-700">Normal</div>
+            </div>
+            <div class="bg-white/80 p-3 rounded-xl border border-sky-200">
+              <div class="font-bold text-sky-900 text-xs mb-1" data-i18n="childTitle">👶 Enfants & Bébés</div>
+              <div id="alertChild" class="text-xs text-slate-700">Normal</div>
+            </div>
+            <div class="bg-white/80 p-3 rounded-xl border border-sky-200">
+              <div class="font-bold text-sky-900 text-xs mb-1" data-i18n="athleteTitle">🏃 Sportifs & Extérieur</div>
+              <div id="alertAthlete" class="text-xs text-slate-700">Normal</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl mx-auto px-4 py-6 text-center text-xs text-white/90 font-medium">
+      Météo Expert IA © 2026 — Open-Meteo & Leaflet Integration
+    </footer>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastBox"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // Dictionnaire de traductions multilingues complet
+    const translations = {
+      fr: {
+        appTitle: "MÉTÉO EXPERT IA & SANTÉ",
+        appSubtitle: "Bulletin intelligent, Vêtements & Risques Vulnérables",
+        contrastBtn: "👁️ Contraste",
+        mapTitle: "🗺️ Synchronisation Automatique du Lieu",
+        btnGPS: "Actualiser GPS",
+        btnUpdate: "Recharger",
+        bulletinTitle: "🌤️ Météo Actuelle",
+        lblTemp: "Température",
+        lblPrecip: "Pluie",
+        lblWind: "Vent",
+        clothingHealthTitle: "👕 Vêtements & Conseils Santé",
+        vulnerabilityTitle: "⚠️ Alertes & Populations Vulnérables",
+        seniorTitle: "👴 Seniors & Cardiaques",
+        childTitle: "👶 Enfants & Bébés",
+        athleteTitle: "🏃 Sportifs & Extérieur",
+        tickerDefault: "SYNCHRONISATION AUTOMATIQUE DU LIEU ET DES BULLETINS EXPERTS..."
+      },
+      en: {
+        appTitle: "WEATHER EXPERT AI & HEALTH",
+        appSubtitle: "Smart Bulletin, Clothing & Vulnerable Risks",
+        contrastBtn: "👁️ Contrast",
+        mapTitle: "🗺️ Automatic Location Sync",
+        btnGPS: "Refresh GPS",
+        btnUpdate: "Reload",
+        bulletinTitle: "🌤️ Current Weather",
+        lblTemp: "Temperature",
+        lblPrecip: "Rain",
+        lblWind: "Wind",
+        clothingHealthTitle: "👕 Clothing & Health Advice",
+        vulnerabilityTitle: "⚠️ Alerts & Vulnerable Populations",
+        seniorTitle: "👴 Seniors & Cardiac",
+        childTitle: "👶 Infants & Children",
+        athleteTitle: "🏃 Athletes & Outdoor",
+        tickerDefault: "AUTOMATIC LOCATION AND EXPERT BULLETIN SYNCHRONIZATION..."
+      },
+      ar: {
+        appTitle: "خبير الطقس الذكي والصحة",
+        appSubtitle: "النشرة الذكية، الملابس والمجموعات المعرضة للخطر",
+        contrastBtn: "👁️ التباين",
+        mapTitle: "🗺️ المزامنة التلقائية للموقع",
+        btnGPS: "تحديث GPS",
+        btnUpdate: "إعادة تحميل",
+        bulletinTitle: "🌤️ الطقس الحالي",
+        lblTemp: "درجة الحرارة",
+        lblPrecip: "الأمطار",
+        lblWind: "الرياح",
+        clothingHealthTitle: "👕 الملابس والنصائح الصحية",
+        vulnerabilityTitle: "⚠️ التنبيهات والفئات الضعيفة",
+        seniorTitle: "👴 كبار السن ومرضى القلب",
+        childTitle: "👶 الأطفال والرضع",
+        athleteTitle: "🏃 الرياضيون والهواء الطلق",
+        tickerDefault: "مزامنة تلقائية للموقع ونشرات الخبراء..."
+      }
+    };
+
+    let currentLang = 'fr';
+    let map, marker;
+    let currentLat = 48.8566; // Paris par défaut
+    let currentLon = 2.3522;
+
+    function setLanguage(lang) {
+      currentLang = lang;
+      document.querySelectorAll('[id^="lang-"]').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`lang-${lang}`).classList.add('active');
+
+      const htmlTag = document.documentElement;
+      htmlTag.setAttribute('lang', lang);
+      htmlTag.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+
+      // Mettre à jour les textes statiques
+      const dict = translations[lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+
+      document.getElementById('tickerText').textContent = dict.tickerDefault;
+    }
+
+    function toggleHighContrast() {
+      document.body.classList.toggle('high-contrast');
+    }
+
+    function showToast(message) {
+      const box = document.getElementById('toastBox');
+      const toast = document.createElement('div');
+      toast.className = 'bg-sky-900 text-white px-4 py-2 rounded-xl shadow-lg mt-2 text-xs font-bold transition-all';
+      toast.textContent = message;
+      box.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    // Initialisation de la carte Leaflet
+    function initMap(lat, lon) {
+      if (!map) {
+        map = L.map('map').setView([lat, lon], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap'
+        }).addTo(map);
+        marker = L.marker([lat, lon]).addTo(map);
+      } else {
+        map.setView([lat, lon], 12);
+        marker.setLatLng([lat, lon]);
+      }
+    }
+
+    function useMyGPS() {
+      if (navigator.geolocation) {
+        showToast("Recherche de votre position GPS...");
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            currentLat = pos.coords.latitude;
+            currentLon = pos.coords.longitude;
+            initMap(currentLat, currentLon);
+            fetchWeatherData(currentLat, currentLon);
+          },
+          err => {
+            showToast("Erreur GPS, utilisation de la position par défaut.");
+            fetchWeatherData(currentLat, currentLon);
+          }
+        );
+      } else {
+        fetchWeatherData(currentLat, currentLon);
+      }
+    }
+
+    async function fetchWeatherData(lat = currentLat, lon = currentLon) {
+      showToast("Mise à jour météo en cours...");
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m`);
+        const data = await res.json();
+
+        if (data && data.current) {
+          const temp = data.current.temperature_2m;
+          const precip = data.current.precipitation;
+          const wind = data.current.wind_speed_10m;
+
+          document.getElementById('kpiTemp').textContent = `${temp} °C`;
+          document.getElementById('kpiPrecip').textContent = `${precip} mm`;
+          document.getElementById('kpiWind').textContent = `${wind} km/h`;
+          document.getElementById('cityInput').value = `Lat: ${lat.toFixed(2)}, Lon: ${lon.toFixed(2)}`;
+
+          updateExpertAnalysis(temp, precip, wind);
+          showToast("Données météo actualisées avec succès !");
+        }
+      } catch (e) {
+        showToast("Erreur lors de la récupération météo.");
+      }
+    }
+
+    function updateExpertAnalysis(temp, precip, wind) {
+      // Bulletin
+      let bulletin = `Température actuelle de ${temp}°C avec ${precip}mm de pluie et des vents de ${wind} km/h.`;
+      document.getElementById('autoBulletinText').textContent = bulletin;
+
+      // Vêtements
+      let clothing = "";
+      if (temp < 10) clothing = "🧥 Privilégiez un manteau chaud, un bonnet et des gants.";
+      else if (temp < 20) clothing = "🧥 Une veste légère ou un pull suffira.";
+      else clothing = "👕 Privilégiez des vêtements légers et respirants.";
+
+      if (precip > 0.5) clothing += " ☔ Prenez un parapluie ou un imperméable.";
+      document.getElementById('clothingAdvice').textContent = clothing;
+
+      // Santé
+      let health = "Conditions stables. Pensez à bien vous hydrater.";
+      if (temp > 30) health = "⚠️ Vague de chaleur : buvez régulièrement de l'eau et évitez l'effort en plein soleil.";
+      else if (temp < 0) health = "⚠️ Risque de gel : protégez les extrémités et couvrez-vous bien.";
+      document.getElementById('healthAdvice').textContent = health;
+
+      // Vulnérabilités
+      document.getElementById('alertSenior').textContent = temp > 30 || temp < 5 ? "Surveillance accrue recommandée" : "Normal";
+      document.getElementById('alertChild').textContent = precip > 5 || temp > 30 ? "Attention aux intempéries / chaleur" : "Normal";
+      document.getElementById('alertAthlete').textContent = wind > 40 || temp > 30 ? "Adapter l'intensité de l'effort" : "Conditions favorables";
+    }
+
+    // Lancement au chargement
+    window.addEventListener('DOMContentLoaded', () => {
+      initMap(currentLat, currentLon);
+      useMyGPS();
+    });
+  </script>
+</body>
+</html>
